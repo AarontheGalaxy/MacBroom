@@ -1,5 +1,7 @@
 # MacBroom
 
+[![CI](https://github.com/AarontheGalaxy/MacBroom/actions/workflows/ci.yml/badge.svg)](https://github.com/AarontheGalaxy/MacBroom/actions/workflows/ci.yml)
+
 **MacBroom** is an interactive terminal disk cleaner for macOS, written entirely in Bash. It scans 29 categories of junk in parallel, shows you exactly what it found, lets you choose precisely what to delete — and can never touch anything outside a hard-coded list of safe directories.
 
 No Homebrew. No Python. No Ruby. No Electron. No installation required beyond cloning the repo.

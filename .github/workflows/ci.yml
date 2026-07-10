@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    # MacBroom is a macOS maintenance tool, so it is linted and tested on macOS.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats and shellcheck
+        run: brew install bats-core shellcheck
+
+      - name: ShellCheck (error severity)
+        run: shellcheck -S error macbroom install.sh lib/*.sh modules/*.sh
+
+      - name: Run bats test suite
+        run: bats tests/
