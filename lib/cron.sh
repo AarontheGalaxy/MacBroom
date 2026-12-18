@@ -49,6 +49,9 @@ mb_cron_install() {
 </plist>
 PLIST
 
+    # Unload first so a re-install picks up the new interval and level
+    # instead of leaving the previously loaded job running.
+    launchctl unload "$MB_CRON_PLIST" 2>/dev/null || true
     launchctl load "$MB_CRON_PLIST" 2>/dev/null || true
     mb_ok "Scheduled cleaning installed — runs every ${interval_days} day(s) at ${safety_level} level"
     mb_dim "  Plist: $MB_CRON_PLIST"
@@ -69,9 +72,12 @@ mb_cron_status() {
     if [[ -f "$MB_CRON_PLIST" ]]; then
         mb_ok "Scheduled cleaning is ACTIVE"
         local interval
-        interval=$(/usr/libexec/PlistBuddy -c "Print :StartInterval" "$MB_CRON_PLIST" 2>/dev/null || echo "?")
-        local days=$(( ${interval:-0} / 86400 ))
-        mb_dim "  Interval: every ${days} day(s)"
+        interval=$(/usr/libexec/PlistBuddy -c "Print :StartInterval" "$MB_CRON_PLIST" 2>/dev/null)
+        if [[ "$interval" =~ ^[0-9]+$ ]]; then
+            mb_dim "  Interval: every $(( interval / 86400 )) day(s)"
+        else
+            mb_dim "  Interval: unknown (could not read plist)"
+        fi
         mb_dim "  Plist:    $MB_CRON_PLIST"
         local log_file="$HOME/Library/Logs/MacBroom/cron.log"
         if [[ -f "$log_file" ]]; then

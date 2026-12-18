@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MacBroom – Interactive Mac disk cleaner.
-# https://github.com/taskineren/macbroom
+# https://github.com/AarontheGalaxy/MacBroom
 #
 # Usage:
 #   macbroom                   # Interactive TUI (default)
@@ -23,7 +23,7 @@ if [[ "${BASH_VERSINFO[0]}" -lt 3 ]] || \
     exit 1
 fi
 
-readonly MB_VERSION="1.2.0"
+readonly MB_VERSION="1.2.1"
 readonly MB_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ── Load libraries ─────────────────────────────────────────────
@@ -422,19 +422,27 @@ _json_list() {
             break
         fi
     done
-    [[ -z "$fn" ]] && { printf '{"error": "unknown module: %s"}\n' "$mod"; return 1; }
+    [[ -z "$fn" ]] && { printf '{"error": "unknown module: %s"}\n' "$(_json_escape "$mod")"; return 1; }
 
-    printf '{"module": "%s", "label": "%s", "items": [\n' "$mod" "$label"
+    printf '{"module": "%s", "label": "%s", "items": [\n' "$mod" "$(_json_escape "$label")"
     local first=true
     local line sk rest slabel
     while IFS= read -r line; do
         sk="${line%%|*}"
         rest="${line#*|}"
         slabel="${rest%%|*}"
+        [[ -n "$line" ]] || continue
+        [[ "$sk" =~ ^[0-9]+$ ]] || sk=0
         [[ "$first" == "true" ]] && first=false || printf ',\n'
-        printf '  {"label": "%s", "size_kb": %d}' "$slabel" "$sk"
+        printf '  {"label": "%s", "size_kb": %d}' "$(_json_escape "$slabel")" "$sk"
     done < <("$fn" 2>/dev/null)
     printf '\n]}\n'
+}
+
+# Escapes a string for use inside a JSON string literal.
+# sed is used because backslash handling in ${var//...} differs on Bash 3.2.
+_json_escape() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$(printf '\t')/\\\\t/g"
 }
 
 # ── Preview: clean only selected items ────────────────────────
@@ -696,16 +704,42 @@ _tui_main() {
                 if [[ $vis_rows -lt 3 ]]; then vis_rows=3; fi
 
                 # Pre-calculate filtered indices for consistent interaction
+                # While the filter prompt is open, typed characters go into the
+                # filter instead of triggering shortcuts. Enter closes the prompt
+                # and keeps the filter, Esc clears it (handled below).
+                if [[ "$MB_PREVIEW_FILTER_MODE" == "true" ]]; then
+                    if [[ "$key" == $'\x7f' ]] || [[ "$key" == $'\x08' ]]; then
+                        [[ ${#MB_PREVIEW_FILTER} -gt 0 ]] && \
+                            MB_PREVIEW_FILTER="${MB_PREVIEW_FILTER%?}"
+                        MB_PREVIEW_SCROLL=0
+                        MB_PREVIEW_CURSOR=0
+                        continue
+                    elif [[ "$key" == $'\n' ]] || [[ "$key" == $'\r' ]]; then
+                        MB_PREVIEW_FILTER_MODE=false
+                        continue
+                    elif [[ ${#key} -eq 1 ]] && [[ "$key" =~ [[:print:]] ]]; then
+                        MB_PREVIEW_FILTER+="$key"
+                        MB_PREVIEW_SCROLL=0
+                        MB_PREVIEW_CURSOR=0
+                        continue
+                    fi
+                fi
+
                 local filtered_indices=()
                 local _idx
+                # nocasematch gives a case insensitive match on Bash 3.2,
+                # which has no ${var,,} lowercase expansion.
+                local _restore_nocase=false
+                shopt -q nocasematch || { shopt -s nocasematch; _restore_nocase=true; }
                 for (( _idx=0; _idx<total_items; _idx++ )); do
                     local _item="${MB_PREVIEW_ITEMS[$_idx]}"
                     local _rest="${_item#*|}"
                     local _slabel="${_rest%%|*}"
-                    if [[ -z "$MB_PREVIEW_FILTER" ]] || [[ "${_slabel,,}" == *"${MB_PREVIEW_FILTER,,}"* ]]; then
+                    if [[ -z "$MB_PREVIEW_FILTER" ]] || [[ "$_slabel" == *"$MB_PREVIEW_FILTER"* ]]; then
                         filtered_indices+=("$_idx")
                     fi
                 done
+                [[ "$_restore_nocase" == "true" ]] && shopt -u nocasematch
                 local num_filtered="${#filtered_indices[@]}"
 
                 case "$key" in
@@ -755,7 +789,7 @@ _tui_main() {
                             if (( MB_PREVIEW_DRILL_DEPTH == 0 )); then
                                 _load_preview "$MB_PREVIEW_MOD"
                             else
-                                local _parent="${MB_PREVIEW_DRILL_STACK[-1]}"
+                                local _parent="${MB_PREVIEW_DRILL_STACK[$(( ${#MB_PREVIEW_DRILL_STACK[@]} - 1 ))]}"
                                 MB_PREVIEW_ITEMS=()
                                 MB_PREVIEW_SELECTED=()
                                 MB_PREVIEW_CURSOR=0
@@ -835,19 +869,6 @@ _tui_main() {
                             stty -echo -icanon min 1 time 0 2>/dev/null || true
                             mb_drain_input
                             MB_TUI_STATE="DONE"
-                        fi
-                        ;;
-                    *)
-                        if [[ "$MB_PREVIEW_FILTER_MODE" == "true" ]]; then
-                            if [[ "$key" == $'\x7f' ]] || [[ "$key" == $'\x08' ]]; then
-                                # Backspace
-                                [[ ${#MB_PREVIEW_FILTER} -gt 0 ]] && \
-                                    MB_PREVIEW_FILTER="${MB_PREVIEW_FILTER%?}"
-                            elif [[ ${#key} -eq 1 ]] && [[ "$key" =~ [[:print:]] ]]; then
-                                MB_PREVIEW_FILTER+="$key"
-                            fi
-                            MB_PREVIEW_SCROLL=0
-                            MB_PREVIEW_CURSOR=0
                         fi
                         ;;
                     q|Q)
@@ -1064,13 +1085,13 @@ _cmd_list() {
         [[ -n "$line" ]] && items+=("$line")
     done < <("$fn" 2>/dev/null)
 
-    for line in "${items[@]}"; do
+    for line in "${items[@]+"${items[@]}"}"; do
         sk="${line%%|*}"
         (( sk > max_kb )) && max_kb=$sk
     done
 
     local bar_w=16
-    for line in "${items[@]}"; do
+    for line in "${items[@]+"${items[@]}"}"; do
         sk="${line%%|*}"
         slabel="${line#*|}"
         local pct=0
@@ -1099,14 +1120,31 @@ _cmd_clean() {
         esac
     done
 
-    _run_scan
-
-    # Default: clean all if no specific modules given
+    # A bare "macbroom clean" must not silently wipe every module (iOS
+    # backups, Messages attachments and AI models included). Require an
+    # explicit module name or --all.
     if [[ "$clean_all" == "false" ]] && [[ ${#mods_to_clean[@]} -eq 0 ]]; then
-        clean_all=true
+        mb_error "Usage: macbroom clean <module...> | --all [--dry-run]"
+        mb_dim   "Modules: ${MB_MOD_NAMES[*]}"
+        exit 1
     fi
 
-    local i
+    # Validate module names before the (slow) scan so typos fail fast.
+    local m i
+    for m in "${mods_to_clean[@]+"${mods_to_clean[@]}"}"; do
+        local known=false
+        for (( i=0; i<${#MB_MOD_NAMES[@]}; i++ )); do
+            [[ "${MB_MOD_NAMES[$i]}" == "$m" ]] && { known=true; break; }
+        done
+        if [[ "$known" != "true" ]]; then
+            mb_error "Unknown module: $m"
+            mb_dim   "Valid: ${MB_MOD_NAMES[*]}"
+            exit 1
+        fi
+    done
+
+    _run_scan
+
     for (( i=0; i<${#MB_MOD_NAMES[@]}; i++ )); do
         MB_MOD_SELECTED[$i]=0
     done
@@ -1145,10 +1183,12 @@ _cmd_clean() {
     printf "\n"
 
     local total_freed=0
+    [[ "$dry_run" != "true" ]] && mb_undo_session_start
     for (( i=0; i<${#MB_MOD_NAMES[@]}; i++ )); do
         [[ "${MB_MOD_SELECTED[$i]:-0}" -eq 1 ]] || continue
         local fn="${MB_MOD_CLEAN_FNS[$i]}"
         local label="${MB_MOD_LABELS[$i]}"
+        export MB_CURRENT_MODULE="${MB_MOD_NAMES[$i]}"
         printf "  ${C_BOLD}%s${C_NC}\n" "$label"
         local rfile; rfile=$(mktemp)
         "$fn" "$dry_run" "$rfile" 2>/dev/null || true
@@ -1159,6 +1199,7 @@ _cmd_clean() {
         total_freed=$(( total_freed + freed ))
         printf "\n"
     done
+    [[ "$dry_run" != "true" ]] && mb_undo_session_end
 
     if [[ "$dry_run" == "true" ]]; then
         mb_bold "  Dry run complete."
@@ -1177,6 +1218,7 @@ _cmd_headless() {
             --safe)     safety_level="safe" ;;
             --moderate) safety_level="moderate" ;;
             --risky)    safety_level="risky" ;;
+            *)          mb_error "Unknown flag: $a (use --safe, --moderate or --risky)"; exit 1 ;;
         esac
     done
 
@@ -1228,13 +1270,12 @@ _show_help() {
     macbroom --cron-status                   Show schedule status
     macbroom --log last                      Show what was deleted in the last session
     macbroom --log list                      List all deletion log sessions
-    macbroom --headless [--safe|--moderate]  Non-interactive clean (for cron)
+    macbroom --headless [--safe|--moderate|--risky]  Non-interactive clean (for cron)
     macbroom --version
     macbroom --help
 
   ${C_BOLD}Modules:${C_NC}
-    user_caches    dev_tools    temp_files
-    browser        system_logs  trash
+$(printf '    %s\n' "${MB_MOD_NAMES[@]}" | paste -d' ' - - - | awk '{printf "    %-24s %-24s %s\n", $1, $2, $3}')
 
   ${C_BOLD}TUI controls:${C_NC}
     ↑↓            Navigate
@@ -1269,6 +1310,15 @@ main() {
         --install-cron)
             shift
             local days="${1:-7}" level="${2:-safe}"
+            if ! [[ "$days" =~ ^[0-9]+$ ]] || (( days < 1 )); then
+                mb_error "Interval must be a whole number of days (got: $days)"; exit 1
+            fi
+            # Risky categories are never scheduled (see README); they need a
+            # manual "macbroom --headless --risky" run.
+            case "$level" in
+                safe|moderate) ;;
+                *) mb_error "Scheduled level must be safe or moderate (got: $level)"; exit 1 ;;
+            esac
             mb_cron_install "$days" "$level"
             ;;
         --remove-cron)
@@ -1283,7 +1333,7 @@ main() {
             case "$subcmd" in
                 last) mb_undo_last ;;
                 list) mb_undo_list_sessions ;;
-                *) mb_error "Usage: macbroom --log [last|list]" ;;
+                *) mb_error "Usage: macbroom --log [last|list]"; exit 1 ;;
             esac
             ;;
         --headless)

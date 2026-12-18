@@ -78,9 +78,11 @@ _DOTFILE_KNOWN_TOOLS=(
 
 _dotfile_binary_known() {
     local name="${1#.}"   # strip leading dot
-    local t
+    local t lname
+    # tr instead of ${name,,} keeps this working on the stock Bash 3.2.
+    lname=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
     for t in "${_DOTFILE_KNOWN_TOOLS[@]}"; do
-        [[ "${name,,}" == "${t,,}" ]] && return 0
+        [[ "$lname" == "$t" ]] && return 0   # list entries are all lowercase
     done
     # Also check if a binary with this name actually exists in PATH
     command -v "$name" &>/dev/null && return 0

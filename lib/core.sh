@@ -308,7 +308,13 @@ mb_safe_rm() {
             else
                 err=$(rm -rf -- "$target" 2>&1)
             fi
-            [[ $? -eq 0 ]] && { _mb_log_delete "$target" "$size_kb"; return 0; }
+            if [[ $? -eq 0 ]]; then
+                _mb_log_delete "$target" "$size_kb"
+                if declare -f mb_undo_record &>/dev/null; then
+                    mb_undo_record "$target" "$size_kb" "${MB_CURRENT_MODULE:-unknown}"
+                fi
+                return 0
+            fi
         fi
         mb_error "Failed to delete: $target ($err)"
         _mb_log_error "$target" "$err"

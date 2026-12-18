@@ -1157,6 +1157,7 @@ Press `/` in the Preview screen to enter filter mode. A search bar appears:
 Type any part of a file or folder name. The list narrows in real time (case-insensitive). Scroll position and cursor reset to the top of the filtered list.
 
 - `Backspace` — delete the last character of the filter
+- `Enter` — keep the filter and leave typing mode (shortcuts like `A`, `N`, `Space` work again)
 - `Esc` — clear the filter and exit filter mode
 - While a filter is active, `A` and `N` only affect currently visible (filtered) items
 
@@ -1171,7 +1172,7 @@ MacBroom logs every file it deletes. Logs are stored at:
 ~/Library/Logs/MacBroom/errors.log       — paths that failed and why
 ```
 
-A session starts when you press `Enter` to begin cleaning and ends when all categories finish.
+A session starts when a real (non dry run) clean begins, from the TUI, `macbroom clean` or headless mode, and ends when all categories finish.
 
 ```bash
 macbroom --log list        # List all recorded sessions with timestamps
@@ -1218,7 +1219,7 @@ macbroom --cron-status                    # Show the current schedule
 macbroom --remove-cron                    # Remove the scheduled job
 ```
 
-The plist is installed at `~/Library/LaunchAgents/com.macbroom.cron.plist`. Scheduled runs use headless mode (no TUI, no prompts). Risky `[R]` categories are excluded from all scheduled runs — they require the explicit `--risky` flag on a manual headless call to be included.
+The plist is installed at `~/Library/LaunchAgents/com.macbroom.cleanup.plist`. Scheduled runs use headless mode (no TUI, no prompts). Risky `[R]` categories are excluded from all scheduled runs — they require the explicit `--risky` flag on a manual headless call to be included.
 
 ---
 
@@ -1229,6 +1230,7 @@ Runs a full clean silently with no TUI. Designed for scripts and manual cron ent
 ```bash
 macbroom --headless --safe        # Clean all [S] Safe categories
 macbroom --headless --moderate    # Clean all [S] and [M] categories
+macbroom --headless --risky       # Clean every category, Risky ones included
 ```
 
 Prints a single summary line on completion:
@@ -1700,4 +1702,4 @@ MIT License. Copyright (c) 2026 AarontheGalaxy.
 
 ---
 
-_MacBroom v1.2.0 — built for macOS power users who want fast, transparent, and safe disk cleanup without black-box GUIs or third-party runtimes._
+_MacBroom v1.2.1 — built for macOS power users who want fast, transparent, and safe disk cleanup without black-box GUIs or third-party runtimes._

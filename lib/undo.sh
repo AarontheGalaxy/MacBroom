@@ -26,6 +26,8 @@ mb_undo_record() {
     local path="$1" size_kb="${2:-0}" module="${3:-unknown}"
     [[ -z "$MB_UNDO_SESSION_FILE" ]] && return 0
     [[ -z "$path" ]] && return 0
+    # Escape backslashes and quotes so odd file names keep the line valid JSON.
+    path=$(printf '%s' "$path" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
     printf '{"type":"delete","path":"%s","size_kb":%d,"module":"%s","ts":"%s"}\n' \
         "$path" "$size_kb" "$module" \
         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -46,13 +48,17 @@ mb_undo_list_sessions() {
     for f in "$MB_UNDO_DIR"/*.jsonl; do
         [[ -f "$f" ]] || continue
         local sid; sid=$(basename "$f" .jsonl)
-        local count; count=$(grep -c '"type":"delete"' "$f" 2>/dev/null || echo 0)
+        # grep -c already prints 0 when nothing matches (it only exits 1),
+        # so no "|| echo 0" fallback, which would print a second 0.
+        local count; count=$(grep -c '"type":"delete"' "$f" 2>/dev/null)
+        count="${count:-0}"
         local kb; kb=$(grep '"type":"delete"' "$f" 2>/dev/null | \
             awk -F'"size_kb":' '{split($2,a,","); sum+=a[1]} END{print sum+0}')
         printf "  %s  —  %s files  (%s)\n" "$sid" "$count" "$(mb_format_kb "${kb:-0}")"
         found=1
     done
     [[ "$found" -eq 0 ]] && printf "  No sessions available.\n"
+    return 0
 }
 
 mb_undo_last() {
@@ -81,10 +87,12 @@ mb_undo_last() {
     printf "\n"
 
     local count=0 total_kb=0
-    local path size_kb module ts
+    local path size_kb module
     while IFS= read -r line; do
         [[ "$line" == *'"type":"delete"'* ]] || continue
-        path=$(printf '%s' "$line" | grep -o '"path":"[^"]*"' | cut -d'"' -f4)
+        path="${line#*\"path\":\"}"
+        path="${path%%\",\"size_kb\":*}"
+        path=$(printf '%s' "$path" | sed -e 's/\\"/"/g' -e 's/\\\\/\\/g')
         size_kb=$(printf '%s' "$line" | grep -o '"size_kb":[0-9]*' | cut -d: -f2)
         module=$(printf '%s' "$line" | grep -o '"module":"[^"]*"' | cut -d'"' -f4)
         [[ -z "$path" ]] && continue
@@ -98,7 +106,4 @@ mb_undo_last() {
     printf "\n"
     mb_dim "  Total: ${count} item(s), $(mb_format_kb "$total_kb") deleted"
     printf "\n"
-
-    # Remove session file after reporting
-    rm -f "$last_file" 2>/dev/null || true
 }

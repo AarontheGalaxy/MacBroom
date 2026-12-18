@@ -36,6 +36,8 @@ install_macbroom() {
     local lib_dir="$HOME/.macbroom"
     rm -rf "$lib_dir"
     cp -R "$REPO_DIR" "$lib_dir"
+    # Only the runtime files are needed; drop repo and test metadata.
+    rm -rf "$lib_dir/.git" "$lib_dir/.github" "$lib_dir/tests"
     chmod +x "$lib_dir/$BINARY_NAME"
 
     # Create a launcher in the install dir
@@ -56,7 +58,7 @@ exec \"$lib_dir/$BINARY_NAME\" \"\$@\""
 
     # PATH hint if using ~/.local/bin
     if [[ "$INSTALL_DIR" == "$HOME/.local/bin" ]]; then
-        if ! echo "$PATH" | grep -q "$HOME/.local/bin"; then
+        if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
             echo ""
             echo "  ⚠ Add this to your shell profile (~/.zshrc or ~/.bashrc):"
             echo "      export PATH=\"\$HOME/.local/bin:\$PATH\""
@@ -75,7 +77,14 @@ uninstall_macbroom() {
     echo ""
     echo "  Uninstalling MacBroom..."
 
-    [[ -f "$launcher" ]] && rm -f "$launcher" && echo "  ✓ Removed $launcher"
+    if [[ -f "$launcher" ]]; then
+        if [[ -w "$(dirname "$launcher")" ]]; then
+            rm -f "$launcher"
+        else
+            sudo rm -f "$launcher"
+        fi
+        echo "  ✓ Removed $launcher"
+    fi
     [[ -d "$lib_dir" ]]  && rm -rf "$lib_dir" && echo "  ✓ Removed $lib_dir"
 
     echo ""

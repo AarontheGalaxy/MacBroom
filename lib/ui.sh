@@ -377,15 +377,19 @@ _render_preview() {
         row=$(( row + 1 ))
     else
         local filtered_items=() filtered_indices=()
+        # Case insensitive match that also works on Bash 3.2 (no ${var,,}).
+        local _restore_nocase=false
+        shopt -q nocasematch || { shopt -s nocasematch; _restore_nocase=true; }
         for (( i=0; i<${#MB_PREVIEW_ITEMS[@]}; i++ )); do
             local item="${MB_PREVIEW_ITEMS[$i]}"
             local rest="${item#*|}"
             local slabel="${rest%%|*}"
-            if [[ -z "$MB_PREVIEW_FILTER" ]] || [[ "${slabel,,}" == *"${MB_PREVIEW_FILTER,,}"* ]]; then
+            if [[ -z "$MB_PREVIEW_FILTER" ]] || [[ "$slabel" == *"$MB_PREVIEW_FILTER"* ]]; then
                 filtered_items+=("$item")
                 filtered_indices+=("$i")
             fi
         done
+        [[ "$_restore_nocase" == "true" ]] && shopt -u nocasematch
 
         local visible=${#filtered_items[@]}
         local end=$(( MB_PREVIEW_SCROLL + list_rows ))
@@ -648,7 +652,7 @@ _render_status() {
     row=$(( row + 1 ))
 
     local p
-    for p in "${MB_STATUS_TOP_PROCS[@]}"; do
+    for p in "${MB_STATUS_TOP_PROCS[@]+"${MB_STATUS_TOP_PROCS[@]}"}"; do
         if (( row >= _MB_ROWS - 2 )); then break; fi
         _draw_row_simple 5 $row "${C_DIM}${p}${C_NC}"
         row=$(( row + 1 ))
