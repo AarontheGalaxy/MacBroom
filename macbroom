@@ -960,6 +960,7 @@ _tui_main() {
                     mb_tui_cleanup
                     exit 0
                 fi
+                for (( i=0; i<${#MB_MOD_NAMES[@]}; i++ )); do MB_MOD_SELECTED[$i]=0; done
                 MB_TUI_STATE="SCANNING"
                 mb_tui_render
                 _run_scan

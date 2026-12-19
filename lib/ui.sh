@@ -442,6 +442,7 @@ _render_preview() {
 
 # ── RENDER: CLEANING ──────────────────────────────────────────
 _render_cleaning() {
+    local i
     mb_update_term_size
     mb_clrscr
     mb_goto 1 2
@@ -482,6 +483,7 @@ _render_cleaning() {
 
 # ── RENDER: DONE ──────────────────────────────────────────────
 _render_done() {
+    local i
     mb_update_term_size
     mb_clrscr
     mb_goto 1 2
